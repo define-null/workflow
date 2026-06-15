@@ -1,0 +1,128 @@
+#!/bin/bash
+# Build an sbx template that bakes the Gitea config + helper scripts, so agents
+# launched from it can open PRs against the host Gitea with no further setup.
+#
+# Usage: ./operator/build-template.sh [AGENT] [TAG]
+#   AGENT  sbx agent to base the template on (default: claude)
+#   TAG    image tag to save             (default: gitea-workflow:v1)
+#
+# What it bakes:
+#   - ~/.gitea-workflow  (GITEA_URL rewritten to the sandbox-reachable host,
+#                         GITEA_USER, and GITEA_TOKEN) -- the scripts source this.
+#   - agent/*.sh installed on PATH (e.g. `gitea-pr`, `gitea-pr-comments`, `gitea-push`).
+#   - skills/* baked to ~/.claude/skills/ and claude/CLAUDE.md to ~/.claude/CLAUDE.md.
+#
+# SECURITY: the GITEA_TOKEN is baked into the image layers. Do not `sbx template
+# save --output <tar>` and share the result, and rebuild the template after
+# rotating the token. The image stays local to this host's sbx image store.
+
+set -euo pipefail
+
+AGENT="${1:-claude}"
+TAG="${2:-gitea-workflow:v1}"
+BUILDER="gitea-template-builder"
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOST_CONFIG="${GITEA_CONFIG:-$REPO_ROOT/.gitea-workflow}"
+# The URL agents use from inside a sandbox (NOT localhost, which is the sandbox).
+SANDBOX_URL="${GITEA_SANDBOX_URL:-http://host.docker.internal:3000}"
+
+[[ -f "$HOST_CONFIG" ]] || { echo "Missing $HOST_CONFIG -- run gitea-setup.sh first." >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$HOST_CONFIG"
+: "${GITEA_USER:?GITEA_USER not set in $HOST_CONFIG}"
+: "${GITEA_TOKEN:?GITEA_TOKEN not set in $HOST_CONFIG}"
+
+echo "Building template '$TAG' from agent '$AGENT'..."
+
+# Fresh builder sandbox (drop any stale one first so --name is free).
+sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
+sbx create --name "$BUILDER" "$AGENT" "$REPO_ROOT" >/dev/null
+
+# Discover the sandbox's agent user/group/home (varies by image). sbx cp preserves
+# the HOST uid, so copied files land owned by an unmapped uid and must be re-owned.
+AGENT_USER="$(sbx exec "$BUILDER" sh -c 'id -un')"
+AGENT_GROUP="$(sbx exec "$BUILDER" sh -c 'id -gn')"
+AGENT_HOME="$(sbx exec "$BUILDER" sh -c 'printf %s "$HOME"')"
+
+# Generate the baked config: token included, URL rewritten for sandbox reachability.
+# Scratch file is kept inside the repo (.tmp/ is gitignored), never in /tmp.
+TMP_DIR="$REPO_ROOT/.tmp"
+mkdir -p "$TMP_DIR"
+TMP_CONFIG="$(mktemp "$TMP_DIR/gitea-config.XXXXXX")"
+trap 'rm -f "$TMP_CONFIG"' EXIT
+cat > "$TMP_CONFIG" <<EOF
+export GITEA_URL="$SANDBOX_URL"
+export GITEA_USER="$GITEA_USER"
+export GITEA_TOKEN="$GITEA_TOKEN"
+EOF
+
+# Place config in the agent's home, owned by the agent user, mode 0600. Done as
+# root because the copied file retains the host uid until re-owned.
+sbx cp "$TMP_CONFIG" "$BUILDER:/tmp/.gitea-workflow"
+sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+  set -e
+  install -m 600 -o "$U" -g "$G" /tmp/.gitea-workflow "$H/.gitea-workflow"
+  rm -f /tmp/.gitea-workflow
+'
+
+# Install the agent helper scripts on PATH (needs root for /usr/local/bin).
+sbx cp "$REPO_ROOT/agent" "$BUILDER:/tmp/agent-scripts"
+sbx exec -u root "$BUILDER" sh -c '
+  set -e
+  for f in /tmp/agent-scripts/*.sh; do
+    [ -e "$f" ] || continue
+    install -m 0755 "$f" "/usr/local/bin/$(basename "$f" .sh)"
+  done
+  rm -rf /tmp/agent-scripts
+'
+
+# Bake the Claude skills so the agent knows to use the gitea-* commands.
+# Each skills/<name>/ lands at ~/.claude/skills/<name>/, owned by the agent user.
+sbx cp "$REPO_ROOT/skills" "$BUILDER:/tmp/skills"
+sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+  set -e
+  mkdir -p "$H/.claude/skills"
+  for d in /tmp/skills/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "$d")"
+    rm -rf "$H/.claude/skills/$name"
+    cp -r "$d" "$H/.claude/skills/$name"
+  done
+  chown -R "$U:$G" "$H/.claude/skills"
+  rm -rf /tmp/skills
+'
+
+# Bake a user-level CLAUDE.md so the agent is told about the PR workflow every session
+# (always loaded into context), reinforcing skill discovery.
+sbx cp "$REPO_ROOT/claude/CLAUDE.md" "$BUILDER:/tmp/CLAUDE.md"
+sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+  set -e
+  mkdir -p "$H/.claude"
+  install -m 644 -o "$U" -g "$G" /tmp/CLAUDE.md "$H/.claude/CLAUDE.md"
+  rm -f /tmp/CLAUDE.md
+'
+
+# gitea-pr.sh needs jq OR python3 to build the PR JSON; warn if neither exists.
+if ! sbx exec "$BUILDER" sh -c 'command -v jq >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1'; then
+  echo "WARNING: neither jq nor python3 in the image; gitea-pr cannot build JSON payloads." >&2
+fi
+
+# Snapshot to a reusable template image. The sandbox must be stopped first.
+sbx stop "$BUILDER" >/dev/null 2>&1 || true
+sbx template save "$BUILDER" "$TAG"
+sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
+
+cat <<EOF
+
+Template saved: $TAG
+Next:
+  make allow_sbx_access_gitea            # once per host: egress rule (still required)
+  cd <your-repo> && $REPO_ROOT/operator/new-agent.sh   # create a sandbox + attach
+
+  (new-agent.sh runs from inside your repo and makes a uniquely-named sandbox each
+   time, so you can run several agents on one repo. It prints the 'sbx' commands.)
+
+Inside the sandbox the agent opens a PR with:
+  gitea-pr <base-branch> "<title>" "<body>"
+EOF

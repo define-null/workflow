@@ -1,0 +1,5 @@
+# Local Gitea credentials (contains GITEA_TOKEN) -- never commit.
+.gitea-workflow
+
+# Repo-local scratch space for scripts (e.g. build-template.sh).
+.tmp/
