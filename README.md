@@ -30,7 +30,7 @@ Run from this repo's directory:
 ```bash
 docker compose up -d                          # Gitea at :3000; data persists in volume gitea_data
 # complete the first-run wizard at http://localhost:3000 and create your user
-./operator/gitea-setup.sh <user> <pass>       # token → ./.gitea-workflow (gitignored)
+./operator/gitea-setup.sh <user> <pass>       # your token + a separate agent user 'claude' → ./.gitea-workflow
 make allow_sbx_access_gitea                    # egress rule (see "localhost vs host.docker.internal")
 make build_sbx_template                        # bake config + scripts + skill into the template
 ```
@@ -99,7 +99,7 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 
 | Script | Purpose |
 |---|---|
-| `gitea-setup.sh <user> <pass> [url]` | Create token, write `./.gitea-workflow`, prime keychain. |
+| `gitea-setup.sh <user> <pass> [url]` | Create your token + a separate agent user (`claude`) and token; write `./.gitea-workflow`. |
 | `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push current branch or whole repo (LFS-skipped). |
 | `build-template.sh [agent] [tag]` | Bake config + agent scripts + skills into a template. |
 | `new-agent.sh [name] [repo]` | Spawn a `--clone` sandbox from the template + attach (prints the `sbx` commands). |
@@ -111,6 +111,8 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 |---|---|
 | `gitea-pr <base> <title> [body]` | Push current branch + open a PR. |
 | `gitea-pr-comments [pr] [repo]` | Fetch a PR's review feedback + `mergeable` status. |
+| `gitea-comment <pr> <body>` | Reply on the PR's conversation thread. |
+| `gitea-pr-watch [pr] [interval] [timeout]` | Block until the reviewer comments, then show it. |
 | `gitea-push [repo]` | Push follow-up commits to update an open PR. |
 
 ## How it works
@@ -126,6 +128,11 @@ Three independent layers:
 3. **Wire auth** — token sent as an `Authorization: token` header for both push
    (`git -c http.extraHeader=…`) and API, never embedded in the URL.
 
+**Two identities.** You own the repos and review as yourself; the agent acts as a separate
+Gitea user (`claude`, a collaborator). So PRs and comments are attributable — the agent
+can tell your review feedback from its own. In the baked config, `GITEA_OWNER` is you (the
+repo namespace) and `GITEA_USER`/`GITEA_TOKEN` are the agent. Your host token is never baked.
+
 Two gotchas:
 
 - **`localhost` vs `host.docker.internal`.** Agents connect to `host.docker.internal:3000`
@@ -137,9 +144,9 @@ Two gotchas:
 
 ## Security
 
-- The token is baked into the **template image layers** — keep it local: never
-  `sbx template save --output <tar>` to share, and rebuild after rotating the token.
-- `./.gitea-workflow` holds the token in your working tree — gitignored, but avoid
+- The **agent** token is baked into the template image layers — keep it local: never
+  `sbx template save --output <tar>` to share, and rebuild after rotating it.
+- `./.gitea-workflow` holds both tokens in your working tree — gitignored, but avoid
   `git add -f` and directory-wide backups.
 
 ## Troubleshooting

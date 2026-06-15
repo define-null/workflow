@@ -40,3 +40,9 @@ show_sbx_gitea_policy:
 ## Override agent/tag: make build_sbx_template GITEA_TEMPLATE_AGENT=codex GITEA_TEMPLATE_TAG=gitea:v2
 build_sbx_template:
 	GITEA_CONFIG="$(GITEA_CONFIG)" ./operator/build-template.sh "$(GITEA_TEMPLATE_AGENT)" "$(GITEA_TEMPLATE_TAG)"
+
+wipe_installation:
+	docker compose down -v
+	sbx template rm gitea-workflow:v1
+	make disallow_sbx_access_gitea
+	rm -f .gitea-workflow && rm -rf .tmp

@@ -11,6 +11,7 @@ restated context, narration, and jargon.
 - **PRs, commits, docs:** lead with what changed and why; skip filler and the obvious.
 - **Responses:** answer directly; cut throat-clearing and recaps. Still flag real risks or
   things the user likely overlooked — briefly.
+- **Branches:** name them `claude/<short-description>`.
 
 ## Pull requests
 

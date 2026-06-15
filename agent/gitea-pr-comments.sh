@@ -17,6 +17,7 @@ source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_URL:?Set GITEA_URL (run inside a template-built sandbox)}"
 : "${GITEA_USER:?Set GITEA_USER}"
 : "${GITEA_TOKEN:?Set GITEA_TOKEN}"
+GITEA_OWNER="${GITEA_OWNER:-$GITEA_USER}"
 
 command -v jq >/dev/null 2>&1 || { echo "gitea-pr-comments needs jq." >&2; exit 1; }
 
@@ -28,7 +29,7 @@ REPO="$(basename "$TOPLEVEL")"
 
 api() {
   curl --silent --show-error --max-time 30 \
-    -H "Authorization: token $GITEA_TOKEN" "$GITEA_URL/api/v1/repos/$GITEA_USER/$REPO$1"
+    -H "Authorization: token $GITEA_TOKEN" "$GITEA_URL/api/v1/repos/$GITEA_OWNER/$REPO$1"
 }
 
 if [[ -z "$PR" ]]; then
@@ -48,17 +49,19 @@ case "$(printf '%s' "$PR_JSON" | jq -r '.mergeable')" in
   *)     echo "mergeable: unknown (Gitea may still be computing it; re-run shortly)" ;;
 esac
 
+# jq guards (`if type=="array"`) keep an error object from aborting the rest. Comments
+# not authored by GITEA_USER (the agent) are the reviewer's feedback to address.
 echo
 echo "## General comments"
-general="$(api "/issues/$PR/comments" | jq -r '.[] | "- [\(.user.login)] \(.body)"')"
+general="$(api "/issues/$PR/comments" | jq -r 'if type=="array" then .[] | "- [\(.user.login)] \(.body)" else empty end')"
 if [[ -n "$general" ]]; then printf '%s\n' "$general"; else echo "(none)"; fi
 
 echo
 echo "## Inline code comments"
 inline=""
-for rid in $(api "/pulls/$PR/reviews" | jq -r '.[].id'); do
+for rid in $(api "/pulls/$PR/reviews" | jq -r 'if type=="array" then .[].id else empty end'); do
   c="$(api "/pulls/$PR/reviews/$rid/comments" \
-    | jq -r '.[]? | "- [\(.user.login)] \(.path):\(.original_line // .line // "?")\n    \(.body)"')"
+    | jq -r 'if type=="array" then .[] | "- [\(.user.login)] \(.path):\(.original_line // .line // "?")\n    \(.body)" else empty end')"
   [[ -n "$c" ]] && inline+="$c"$'\n'
 done
 if [[ -n "$inline" ]]; then printf '%s' "$inline"; else echo "(none)"; fi

@@ -42,6 +42,18 @@ case "$RESPONSE" in
   *)   echo "  Failed to create repo (HTTP $RESPONSE)" >&2; exit 1 ;;
 esac
 
+# Give the agent user write access so it can push branches and open PRs as itself.
+if [[ -n "${GITEA_AGENT_USER:-}" ]]; then
+  COLLAB=$(curl --silent --show-error --max-time 30 -o /dev/null -w "%{http_code}" \
+    -X PUT "$GITEA_URL/api/v1/repos/$GITEA_USER/$REPO_NAME/collaborators/$GITEA_AGENT_USER" \
+    -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
+    -d '{"permission":"write"}') || { echo "Could not reach Gitea at $GITEA_URL." >&2; exit 1; }
+  case "$COLLAB" in
+    204) echo "  Agent '$GITEA_AGENT_USER' granted write access." ;;
+    *)   echo "  Warning: could not add '$GITEA_AGENT_USER' as collaborator (HTTP $COLLAB)." >&2 ;;
+  esac
+fi
+
 GITEA_REMOTE_URL="$GITEA_URL/$GITEA_USER/$REPO_NAME.git"
 if git remote get-url gitea >/dev/null 2>&1; then
   echo "  Remote 'gitea' already set: $(git remote get-url gitea)"

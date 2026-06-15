@@ -19,6 +19,8 @@ source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_URL:?Set GITEA_URL (env var, or run gitea-setup.sh)}"
 : "${GITEA_USER:?Set GITEA_USER (env var, or run gitea-setup.sh)}"
 : "${GITEA_TOKEN:?Set GITEA_TOKEN (env var, or run gitea-setup.sh)}"
+GITEA_OWNER="${GITEA_OWNER:-$GITEA_USER}"   # repo namespace (the owner); falls back to the user
+command -v jq >/dev/null 2>&1 || { echo "gitea-pr needs jq." >&2; exit 1; }
 
 if [[ -z "${1:-}" || -z "${2:-}" ]]; then
   usage >&2
@@ -41,31 +43,20 @@ if [[ "$HEAD_BRANCH" == "$BASE" ]]; then
   exit 1
 fi
 
-# Build the request JSON safely (handles quotes/newlines); prefer jq, fall back to python3.
-json_payload() {
-  if command -v jq >/dev/null 2>&1; then
-    HEAD_BRANCH="$HEAD_BRANCH" BASE="$BASE" TITLE="$TITLE" BODY="$BODY" \
-      jq -n '{head:env.HEAD_BRANCH, base:env.BASE, title:env.TITLE, body:env.BODY}'
-  elif command -v python3 >/dev/null 2>&1; then
-    HEAD_BRANCH="$HEAD_BRANCH" BASE="$BASE" TITLE="$TITLE" BODY="$BODY" \
-      python3 -c 'import json,os; print(json.dumps({k:os.environ[k.upper()] for k in ("head","base","title","body")}))'
-  else
-    echo "Need jq or python3 to build the request payload." >&2
-    return 1
-  fi
-}
-PAYLOAD=$(json_payload) || exit 1
+# jq builds the request JSON safely (handles quotes/newlines in the title/body).
+PAYLOAD=$(HEAD_BRANCH="$HEAD_BRANCH" BASE="$BASE" TITLE="$TITLE" BODY="$BODY" \
+  jq -n '{head:env.HEAD_BRANCH, base:env.BASE, title:env.TITLE, body:env.BODY}')
 
 # Auth goes in a header (not the URL): keeps the token out of .git/config and works
 # with the token baked into the sandbox.
-REMOTE_URL="$GITEA_URL/$GITEA_USER/$REPO_NAME.git"
+REMOTE_URL="$GITEA_URL/$GITEA_OWNER/$REPO_NAME.git"
 echo "Pushing $HEAD_BRANCH to gitea..."
 # --no-verify skips the git-lfs pre-push hook (this review repo doesn't host LFS blobs).
 git -c http.extraHeader="Authorization: token $GITEA_TOKEN" push --no-verify "$REMOTE_URL" "HEAD:$HEAD_BRANCH"
 
 echo "Opening PR: $HEAD_BRANCH -> $BASE ..."
 if ! RESPONSE=$(curl --silent --show-error --max-time 30 -w "\n%{http_code}" \
-    -X POST "$GITEA_URL/api/v1/repos/$GITEA_USER/$REPO_NAME/pulls" \
+    -X POST "$GITEA_URL/api/v1/repos/$GITEA_OWNER/$REPO_NAME/pulls" \
     -H "Authorization: token $GITEA_TOKEN" \
     -H "Content-Type: application/json" \
     --data-binary "$PAYLOAD"); then
@@ -78,7 +69,7 @@ BODY_RESP=$(printf '%s' "$RESPONSE" | sed '$d')
 
 case "$HTTP_STATUS" in
   201)
-    PR_URL=$(printf '%s' "$BODY_RESP" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4) || true
+    PR_URL=$(printf '%s' "$BODY_RESP" | jq -r '.html_url // empty')
     echo "PR created: ${PR_URL:-(see Gitea)}"
     ;;
   409)

@@ -11,9 +11,10 @@ Gitea URL are already configured in `~/.gitea-workflow` — do not set them, and
 
 ## Opening a PR
 
-1. Commit your work on a **feature branch** (not the base branch):
+1. Commit your work on a **feature branch** named `claude/<short-description>` (not the
+   base branch):
    ```bash
-   git checkout -b <feature-branch>   # if not already on one
+   git checkout -b claude/<short-description>   # if not already on one
    git add -A && git commit -m "<message>"
    ```
 2. Push and open the PR in one step:
@@ -34,15 +35,27 @@ feedback:
    gitea-pr-comments          # uses the open PR for the current branch
    # gitea-pr-comments <n>    # or a specific PR number
    ```
-2. Make the requested changes, then commit **on the same branch** (the PR tracks it):
+   Comments not authored by you (`$GITEA_USER`) are the reviewer's — those are the feedback
+   to address.
+2. For each comment, decide:
+   - **A change request** → make the change (next steps).
+   - **A question or clarification** → reply on the PR instead of editing code:
+     ```bash
+     gitea-comment <pr> "<answer> (re: <file>:<line>)"
+     ```
+     Gitea has no threaded inline replies via the API, so reference the file:line you're
+     answering. Don't leave a reviewer question unanswered.
+3. For change requests: edit, then commit **on the same branch** (the PR tracks it):
    ```bash
    git add -A && git commit -m "<what changed>"
+   gitea-push        # update the PR with your follow-up commits
    ```
-3. Update the PR with your follow-up commits:
-   ```bash
-   gitea-push
-   ```
-4. Summarize to the user what you changed in response to each comment.
+4. Summarize to the user what you changed or answered for each comment.
+
+When the user says they'll review now, asks you to wait, or asks you to watch the PR, run
+`gitea-pr-watch` — it blocks until new comments appear, then prints them so you can act on
+them in the same turn. (Don't start it unprompted; it ties up the session, and it only
+watches while running, not in the background.)
 
 ## Merge conflicts
 

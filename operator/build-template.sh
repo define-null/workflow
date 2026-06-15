@@ -32,8 +32,9 @@ SANDBOX_URL="${GITEA_SANDBOX_URL:-http://host.docker.internal:3000}"
 [[ -f "$HOST_CONFIG" ]] || { echo "Missing $HOST_CONFIG -- run gitea-setup.sh first." >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$HOST_CONFIG"
-: "${GITEA_USER:?GITEA_USER not set in $HOST_CONFIG}"
-: "${GITEA_TOKEN:?GITEA_TOKEN not set in $HOST_CONFIG}"
+: "${GITEA_USER:?GITEA_USER (repo owner) not set in $HOST_CONFIG}"
+: "${GITEA_AGENT_USER:?GITEA_AGENT_USER not set in $HOST_CONFIG — re-run gitea-setup.sh}"
+: "${GITEA_AGENT_TOKEN:?GITEA_AGENT_TOKEN not set in $HOST_CONFIG — re-run gitea-setup.sh}"
 
 echo "Building template '$TAG' from agent '$AGENT'..."
 
@@ -53,10 +54,13 @@ TMP_DIR="$REPO_ROOT/.tmp"
 mkdir -p "$TMP_DIR"
 TMP_CONFIG="$(mktemp "$TMP_DIR/gitea-config.XXXXXX")"
 trap 'rm -f "$TMP_CONFIG"' EXIT
+# Bake the AGENT identity: GITEA_OWNER is the repo namespace (you); GITEA_USER/TOKEN are
+# the agent. The host token is never baked.
 cat > "$TMP_CONFIG" <<EOF
 export GITEA_URL="$SANDBOX_URL"
-export GITEA_USER="$GITEA_USER"
-export GITEA_TOKEN="$GITEA_TOKEN"
+export GITEA_OWNER="$GITEA_USER"
+export GITEA_USER="$GITEA_AGENT_USER"
+export GITEA_TOKEN="$GITEA_AGENT_TOKEN"
 EOF
 
 # Place config in the agent's home, owned by the agent user, mode 0600. Done as
@@ -105,9 +109,9 @@ sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUI
   rm -f /tmp/CLAUDE.md
 '
 
-# gitea-pr.sh needs jq OR python3 to build the PR JSON; warn if neither exists.
-if ! sbx exec "$BUILDER" sh -c 'command -v jq >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1'; then
-  echo "WARNING: neither jq nor python3 in the image; gitea-pr cannot build JSON payloads." >&2
+# The gitea-* agent commands need jq; warn if the image lacks it.
+if ! sbx exec "$BUILDER" sh -c 'command -v jq >/dev/null 2>&1'; then
+  echo "WARNING: jq not found in the image; the gitea-* agent commands need it." >&2
 fi
 
 # Snapshot to a reusable template image. The sandbox must be stopped first.
