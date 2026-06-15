@@ -65,7 +65,7 @@ with its base. Resolve it, then re-push:
 ```bash
 . ~/.gitea-workflow
 REPO="$(basename "$(git rev-parse --show-toplevel)")"
-git -c http.extraHeader="Authorization: token $GITEA_TOKEN" fetch "$GITEA_URL/$GITEA_USER/$REPO.git" <base-branch>
+git -c http.extraHeader="Authorization: token $GITEA_TOKEN" fetch "$GITEA_URL/$GITEA_OWNER/$REPO.git" <base-branch>
 git rebase FETCH_HEAD       # or: git merge FETCH_HEAD
 # ... resolve conflicts, git add, git rebase --continue ...
 gitea-push
