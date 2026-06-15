@@ -1,8 +1,16 @@
 #!/bin/bash
 # After merging a PR in Gitea, fast-forward the branch and push to GitHub (origin).
-# Usage: ./operator/gitea-sync.sh [branch] [repo-path]   (defaults: main, current dir)
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+After merging a PR in Gitea, fast-forward the branch and push to GitHub (origin).
+
+Usage: gitea-sync.sh [branch] [repo-path]   (defaults: main, current dir)
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 BRANCH="${1:-main}"
 REPO_PATH="${2:-$PWD}"

@@ -1,8 +1,18 @@
 #!/bin/bash
 # Create a repo in Gitea, add a 'gitea' remote, and push it.
-# Usage: ./operator/gitea-register.sh [repo-path]   (default: current directory)
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Create a repo in Gitea, add a 'gitea' remote, and push it.
+
+Usage: gitea-register.sh [repo-path]   (default: current directory)
+  Prompts to push the current branch or the whole repo (LFS upload skipped).
+  GITEA_PUSH_SCOPE=branch|all   skip the prompt
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1090
@@ -40,6 +50,28 @@ else
   echo "  Added remote: gitea -> $GITEA_REMOTE_URL"
 fi
 
-git push gitea --all
-git push gitea --tags
-echo "Done."
+# Choose what to push. --no-verify bypasses the git-lfs pre-push hook either way, so the
+# review repo isn't blocked on (possibly missing) LFS objects.
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+SCOPE="${GITEA_PUSH_SCOPE:-}"   # branch | all; prompt if unset and interactive
+if [[ -z "$SCOPE" ]]; then
+  if [[ -t 0 ]]; then
+    echo "Push to Gitea:  1) current branch '$BRANCH' [default]   2) whole repo (all branches + tags)"
+    printf "Choice [1/2]: "
+    reply=""; read -r reply || true
+    case "$reply" in 2) SCOPE=all ;; *) SCOPE=branch ;; esac
+  else
+    SCOPE=branch
+  fi
+fi
+
+if [[ "$SCOPE" == all ]]; then
+  echo "Pushing all branches + tags (LFS upload skipped)..."
+  git push --no-verify gitea --all
+  git push --no-verify gitea --tags
+  echo "Done. Agents can open PRs against any pushed branch."
+else
+  echo "Pushing branch '$BRANCH' (LFS upload skipped)..."
+  git push --no-verify gitea "HEAD:$BRANCH"
+  echo "Done. Agents can open PRs against '$BRANCH'."
+fi

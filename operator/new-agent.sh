@@ -1,14 +1,20 @@
 #!/bin/bash
 # Create a NEW sandbox from the Gitea-workflow template for a repo, then attach to it.
-# Run it from inside your project repo. Each run makes a distinctly-named sandbox, so
-# several agents can work one repo at once (`sbx run AGENT <repo>` alone would just
-# reattach to a single default-named sandbox).
-# Usage: ./operator/new-agent.sh [name] [repo-path]   (repo-path defaults to current dir)
-#   Override the image via env: GITEA_TEMPLATE_AGENT (default claude), GITEA_TEMPLATE_TAG.
-#   --clone is on by default (agent works on a read-only in-container clone; its commits
-#   are reachable on the host via the `sandbox-<name>` remote). Set GITEA_SBX_CLONE=0 to disable.
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Create a sandbox from the template for a repo and attach (run from inside the repo).
+Each run makes a distinctly-named sandbox, so several agents can work one repo at once.
+
+Usage: new-agent.sh [name] [repo-path]   (repo-path defaults to current dir)
+  GITEA_TEMPLATE_AGENT   image agent (default claude)
+  GITEA_TEMPLATE_TAG     image tag (default gitea-workflow:v1)
+  GITEA_SBX_CLONE=0      disable --clone (bind-mount the repo instead of a read-only clone)
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 NAME="${1:-}"
 REPO_PATH="${2:-$PWD}"

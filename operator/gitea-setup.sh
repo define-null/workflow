@@ -1,8 +1,17 @@
 #!/bin/bash
-# Create a Gitea API token and save credentials to the repo's .gitea-workflow (gitignored).
-# Usage: ./operator/gitea-setup.sh <username> <password> [gitea-url]
+# Create a Gitea API token and save credentials to ./.gitea-workflow (gitignored).
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Create a Gitea API token and save credentials to ./.gitea-workflow (gitignored).
+
+Usage: gitea-setup.sh <username> <password> [gitea-url]
+  gitea-url   Gitea base URL (default http://localhost:3000)
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG_FILE="${GITEA_CONFIG:-$SCRIPT_DIR/../.gitea-workflow}"
@@ -12,7 +21,7 @@ PASS="${2:-}"
 GITEA_URL="${3:-http://localhost:3000}"
 
 if [[ -z "$USER" || -z "$PASS" ]]; then
-  echo "Usage: $0 <username> <password> [gitea-url]" >&2
+  usage >&2
   exit 1
 fi
 

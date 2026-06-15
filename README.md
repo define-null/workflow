@@ -31,17 +31,30 @@ Run from this repo's directory:
 docker compose up -d                          # Gitea at :3000; data persists in volume gitea_data
 # complete the first-run wizard at http://localhost:3000 and create your user
 ./operator/gitea-setup.sh <user> <pass>       # token → ./.gitea-workflow (gitignored)
-./operator/gitea-register.sh /path/to/repo    # create repo, add `gitea` remote, push branches
 make allow_sbx_access_gitea                    # egress rule (see "localhost vs host.docker.internal")
 make build_sbx_template                        # bake config + scripts + skill into the template
 ```
 
-Registered repos gain a `gitea` remote alongside `origin` (GitHub, untouched).
+Optional: `source env.sh` to put `operator/` on your `PATH`, then drop the path prefix
+(`new-agent.sh`, `gitea-register.sh`, …).
+
+## Register a repo (once per repo)
+
+Every repo you want agents to work on must be registered in Gitea first:
+
+```bash
+./operator/gitea-register.sh /path/to/repo    # create repo in Gitea, add `gitea` remote, push
+```
+
+It gains a `gitea` remote alongside `origin` (GitHub, untouched). You're prompted to push
+the **current branch** (the agent's base) or the **whole repo**; set `GITEA_PUSH_SCOPE=branch|all`
+to skip the prompt. LFS blobs are never uploaded (`--no-verify`) — this repo reviews code,
+not binaries — so pushes don't stall on large or missing LFS objects.
 
 ## Per-task flow
 
 ```bash
-# 1. spawn an agent — run from inside your repo (add a name arg for a second agent)
+# 1. spawn an agent — run from inside a registered repo (add a name arg for a second agent)
 cd /path/to/repo && /path/to/workflow/operator/new-agent.sh
 
 # 2. agent opens a PR (inside the sandbox, via the open-pr skill)
@@ -87,7 +100,7 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 | Script | Purpose |
 |---|---|
 | `gitea-setup.sh <user> <pass> [url]` | Create token, write `./.gitea-workflow`, prime keychain. |
-| `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push branches/tags. |
+| `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push current branch or whole repo (LFS-skipped). |
 | `build-template.sh [agent] [tag]` | Bake config + agent scripts + skills into a template. |
 | `new-agent.sh [name] [repo]` | Spawn a `--clone` sandbox from the template + attach (prints the `sbx` commands). |
 | `gitea-sync.sh [branch] [repo]` | Fast-forward a merged branch and push to `origin`. |

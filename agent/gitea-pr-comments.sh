@@ -1,8 +1,17 @@
 #!/bin/bash
 # Fetch a Gitea PR's review feedback (general + inline comments) and conflict status.
-# Usage: gitea-pr-comments [pr-number] [repo-path]   (default PR: open one for current branch)
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Fetch a Gitea PR's review feedback (general + inline comments) and conflict status.
+
+Usage: gitea-pr-comments [pr-number] [repo-path]
+  pr-number   default: the open PR for the current branch
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_URL:?Set GITEA_URL (run inside a template-built sandbox)}"

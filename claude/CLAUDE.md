@@ -2,7 +2,19 @@
 
 This environment is wired to a local Gitea instance for code review.
 
-**Pull requests:** use the **`open-pr` skill** (`~/.claude/skills/open-pr/`) for the whole
+## Conventions
+
+Be concise and write in plain, simple language — distill to what matters; cut preamble,
+restated context, narration, and jargon.
+
+- **Code & comments:** comment only non-obvious decisions and edge cases; don't restate the code.
+- **PRs, commits, docs:** lead with what changed and why; skip filler and the obvious.
+- **Responses:** answer directly; cut throat-clearing and recaps. Still flag real risks or
+  things the user likely overlooked — briefly.
+
+## Pull requests
+
+Use the **`open-pr` skill** (`~/.claude/skills/open-pr/`) for the whole
 PR lifecycle:
 
 - **Open a PR** when asked to open/create/publish one or when a task is ready for review:

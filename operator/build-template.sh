@@ -1,22 +1,24 @@
 #!/bin/bash
-# Build an sbx template that bakes the Gitea config + helper scripts, so agents
-# launched from it can open PRs against the host Gitea with no further setup.
-#
-# Usage: ./operator/build-template.sh [AGENT] [TAG]
-#   AGENT  sbx agent to base the template on (default: claude)
-#   TAG    image tag to save             (default: gitea-workflow:v1)
-#
-# What it bakes:
-#   - ~/.gitea-workflow  (GITEA_URL rewritten to the sandbox-reachable host,
-#                         GITEA_USER, and GITEA_TOKEN) -- the scripts source this.
-#   - agent/*.sh installed on PATH (e.g. `gitea-pr`, `gitea-pr-comments`, `gitea-push`).
-#   - skills/* baked to ~/.claude/skills/ and claude/CLAUDE.md to ~/.claude/CLAUDE.md.
-#
-# SECURITY: the GITEA_TOKEN is baked into the image layers. Do not `sbx template
-# save --output <tar>` and share the result, and rebuild the template after
-# rotating the token. The image stays local to this host's sbx image store.
+# Build an sbx template that bakes the Gitea config, agent scripts, and skills.
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Build an sbx template so agents can open PRs against the host Gitea with no setup.
+
+Usage: build-template.sh [AGENT] [TAG]
+  AGENT   sbx agent to base the template on (default: claude)
+  TAG     image tag to save                 (default: gitea-workflow:v1)
+
+Bakes ~/.gitea-workflow (token, URL rewritten to host.docker.internal), agent/*.sh
+on PATH, skills/* and claude/CLAUDE.md.
+
+SECURITY: the token is baked into image layers. Keep the image local (never
+`sbx template save --output`), and rebuild after rotating the token.
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 AGENT="${1:-claude}"
 TAG="${2:-gitea-workflow:v1}"

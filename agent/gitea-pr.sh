@@ -1,12 +1,19 @@
 #!/bin/bash
 # Push the current branch to Gitea and open a pull request.
-# Usage: ./agent/gitea-pr.sh <base-branch> <title> [body] [repo-path]   (installed as `gitea-pr`)
-#   base-branch  branch to merge into (must already exist in Gitea)
-#   title/body   PR title and optional description
-#   repo-path    repo to operate on (default: current dir)
-# Credentials come from ~/.gitea-workflow (or GITEA_URL/USER/TOKEN in the env).
 
 set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Push the current branch to Gitea and open a pull request.
+
+Usage: gitea-pr <base-branch> <title> [body] [repo-path]
+  base-branch  branch to merge into (must already exist in Gitea)
+  repo-path    default: current dir
+Credentials come from ~/.gitea-workflow (or GITEA_URL/USER/TOKEN in the env).
+EOF
+}
+case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_URL:?Set GITEA_URL (env var, or run gitea-setup.sh)}"
@@ -14,7 +21,7 @@ source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_TOKEN:?Set GITEA_TOKEN (env var, or run gitea-setup.sh)}"
 
 if [[ -z "${1:-}" || -z "${2:-}" ]]; then
-  echo "Usage: $0 <base-branch> <title> [body] [repo-path]" >&2
+  usage >&2
   exit 1
 fi
 
@@ -53,7 +60,8 @@ PAYLOAD=$(json_payload) || exit 1
 # with the token baked into the sandbox.
 REMOTE_URL="$GITEA_URL/$GITEA_USER/$REPO_NAME.git"
 echo "Pushing $HEAD_BRANCH to gitea..."
-git -c http.extraHeader="Authorization: token $GITEA_TOKEN" push "$REMOTE_URL" "HEAD:$HEAD_BRANCH"
+# --no-verify skips the git-lfs pre-push hook (this review repo doesn't host LFS blobs).
+git -c http.extraHeader="Authorization: token $GITEA_TOKEN" push --no-verify "$REMOTE_URL" "HEAD:$HEAD_BRANCH"
 
 echo "Opening PR: $HEAD_BRANCH -> $BASE ..."
 if ! RESPONSE=$(curl --silent --show-error --max-time 30 -w "\n%{http_code}" \
