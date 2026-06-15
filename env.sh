@@ -10,11 +10,13 @@ case "${1:-}" in
 esac
 
 # Resolve this file's own directory, whether sourced from bash or zsh.
-if [ -n "${BASH_SOURCE:-}" ]; then
-  _wf_src="${BASH_SOURCE[0]}"
-elif [ -n "${ZSH_VERSION:-}" ]; then
+# Check zsh first: some zsh setups define BASH_SOURCE, but ${BASH_SOURCE[0]} is wrong
+# under zsh's 1-indexed arrays.
+if [ -n "${ZSH_VERSION:-}" ]; then
   # shellcheck disable=SC2296  # zsh-only expansion (not parsed in bash mode)
   _wf_src="${(%):-%x}"
+elif [ -n "${BASH_SOURCE:-}" ]; then
+  _wf_src="${BASH_SOURCE[0]}"
 else
   _wf_src="$0"
 fi

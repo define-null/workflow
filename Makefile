@@ -1,9 +1,10 @@
 # sbx egress rule must match the proxy's canonical name (localhost), not the
 # host.docker.internal agents connect to — see README "How it works".
 GITEA_RESOURCE ?= localhost:3000
-GITEA_CONFIG   ?= $(CURDIR)/.gitea-workflow   # credentials (gitignored)
+# Repo-local credentials (gitignored). The template's baked agent token — keep local.
+GITEA_CONFIG ?= $(CURDIR)/.gitea-workflow
 GITEA_TEMPLATE_AGENT ?= claude
-GITEA_TEMPLATE_TAG   ?= gitea-workflow:v1     # the agent token is baked in — keep local
+GITEA_TEMPLATE_TAG ?= gitea-workflow:v1
 
 .PHONY: allow_sbx_access_gitea disallow_sbx_access_gitea show_sbx_gitea_policy \
         build_sbx_template wipe_installation

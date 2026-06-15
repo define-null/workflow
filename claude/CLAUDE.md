@@ -16,5 +16,7 @@ restated context, narration, and jargon.
 ## Pull requests
 
 For anything PR-related — opening, addressing review feedback, replying to comments,
-conflicts — use the **`open-pr` skill** (it has the commands). Don't `git push` to Gitea
-or build API calls by hand; credentials are already in `~/.gitea-workflow`.
+conflicts — use the **`open-pr` skill** (it has the commands). After opening a PR, watch it
+in the **background** (`gitea-pr-watch` via `run_in_background`, never foreground — it would
+block you) and loop the review cycle. Don't `git push` to Gitea or build API calls by hand;
+credentials are already in `~/.gitea-workflow`.

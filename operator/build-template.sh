@@ -12,7 +12,8 @@ Usage: build-template.sh [AGENT] [TAG]
   TAG     image tag to save                 (default: gitea-workflow:v1)
 
 Bakes ~/.gitea-workflow (token, URL rewritten to host.docker.internal), agent/*.sh
-on PATH, skills/* and claude/CLAUDE.md.
+on PATH, skills/* and claude/CLAUDE.md, then runs bootstrap.sh in the builder for
+your extra plugins/skills/tools.
 
 SECURITY: the token is baked into image layers. Keep the image local (never
 `sbx template save --output`), and rebuild after rotating the token.
@@ -108,6 +109,16 @@ sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUI
   install -m 644 -o "$U" -g "$G" /tmp/CLAUDE.md "$H/.claude/CLAUDE.md"
   rm -f /tmp/CLAUDE.md
 '
+
+# Optional: run the repo's bootstrap.sh inside the builder (as the agent user) to bake in
+# extra tools / Claude plugins / skills. It needs egress to its install sources — allow
+# those domains in sbx policy first. Skipped if bootstrap.sh is absent.
+if [[ -f "$REPO_ROOT/bootstrap.sh" ]]; then
+  echo "Running bootstrap.sh in the builder..."
+  sbx cp "$REPO_ROOT/bootstrap.sh" "$BUILDER:/tmp/bootstrap.sh"
+  sbx exec "$BUILDER" bash /tmp/bootstrap.sh        # as the agent user; `bash` needs no chmod
+  sbx exec -u root "$BUILDER" rm -f /tmp/bootstrap.sh   # root: /tmp is sticky + host-owned
+fi
 
 # The gitea-* agent commands need jq; warn if the image lacks it.
 if ! sbx exec "$BUILDER" sh -c 'command -v jq >/dev/null 2>&1'; then

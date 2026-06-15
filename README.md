@@ -38,6 +38,10 @@ make build_sbx_template                        # bake config + scripts + skill i
 Optional: `source env.sh` to put `operator/` on your `PATH`, then drop the path prefix
 (`new-agent.sh`, `gitea-register.sh`, …).
 
+To bake extra Claude plugins, skills, or tools into the template, edit **`bootstrap.sh`** —
+it runs in the builder during `make build_sbx_template`. Allow its install domains in
+`sbx policy` first (the builder has the same default-deny egress).
+
 ## Register a repo (once per repo)
 
 Every repo you want agents to work on must be registered in Gitea first:
@@ -110,10 +114,13 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 | Command | Purpose |
 |---|---|
 | `gitea-pr <base> <title> [body]` | Push current branch + open a PR. |
-| `gitea-pr-comments [pr] [repo]` | Fetch a PR's review feedback + `mergeable` status. |
-| `gitea-comment <pr> <body>` | Reply on the PR's conversation thread. |
-| `gitea-pr-watch [pr] [interval] [timeout]` | Block until the reviewer comments, then show it. |
 | `gitea-push [repo]` | Push follow-up commits to update an open PR. |
+| `gitea-api <method> <path> [json]` | Authed Gitea API call for the repo — read/post comments, reviews, etc. |
+| `gitea-pr-watch [pr] [interval] [timeout]` | Background-poll until the reviewer comments. |
+
+Reading and addressing review comments is the agent's job (via `gitea-api` + `git`), driven
+by the `open-pr` skill — there's no comment-formatting script, because a line number isn't a
+stable anchor (comments are tied to a commit + diff position).
 
 ## How it works
 
