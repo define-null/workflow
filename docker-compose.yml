@@ -9,6 +9,13 @@ services:
       - GITEA__database__PATH=/data/gitea/gitea.db
       - GITEA__server__DOMAIN=localhost
       - GITEA__server__ROOT_URL=http://localhost:3000
+      # Merge defaults applied to every fresh instance (re-applied on each start via
+      # Gitea's environment-to-ini). Squash + populate gives the richest single commit
+      # message globally: the merge commit body lists every commit message on the branch.
+      # Gitea has no global setting to inject the PR *description* body — that needs
+      # per-repo .gitea/default_merge_message templates. Both are overridable per-PR.
+      - GITEA__repository.pull-request__DEFAULT_MERGE_STYLE=squash
+      - GITEA__repository.pull-request__POPULATE_SQUASH_COMMENT_WITH_COMMIT_MESSAGES=true
     restart: unless-stopped
     volumes:
       - gitea_data:/data
