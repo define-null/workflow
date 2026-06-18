@@ -31,6 +31,11 @@ HOST_CONFIG="${GITEA_CONFIG:-$REPO_ROOT/.gitea-workflow}"
 # The URL agents use from inside a sandbox (NOT localhost, which is the sandbox).
 SANDBOX_URL="${GITEA_SANDBOX_URL:-http://host.docker.internal:3000}"
 
+# The workflow-repo commit this image is built from — stamped into the baked gitea-common.sh
+# so an agent can query it with `gitea-version`. describe --always --dirty = short sha, with a
+# -dirty suffix if the tree has uncommitted changes (so a throwaway build is recognizable).
+WF_VERSION="$(git -C "$REPO_ROOT" describe --always --dirty 2>/dev/null || echo unknown)"
+
 [[ -f "$HOST_CONFIG" ]] || { echo "Missing $HOST_CONFIG -- run gitea-setup.sh first." >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$HOST_CONFIG"
@@ -38,7 +43,7 @@ source "$HOST_CONFIG"
 : "${GITEA_AGENT_USER:?GITEA_AGENT_USER not set in $HOST_CONFIG — re-run gitea-setup.sh}"
 : "${GITEA_AGENT_TOKEN:?GITEA_AGENT_TOKEN not set in $HOST_CONFIG — re-run gitea-setup.sh}"
 
-echo "Building template '$TAG' from agent '$AGENT'..."
+echo "Building template '$TAG' from agent '$AGENT' (workflow commit $WF_VERSION)..."
 
 # Fresh builder sandbox (drop any stale one first so --name is free).
 sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
@@ -78,7 +83,7 @@ sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUI
 # library (gitea-common.sh) is sourced by the others, not run — it goes in a lib dir,
 # keeping its .sh name, so it never becomes a PATH command.
 sbx cp "$REPO_ROOT/agent" "$BUILDER:/tmp/agent-scripts"
-sbx exec -u root "$BUILDER" sh -c '
+sbx exec -u root -e "WF_VERSION=$WF_VERSION" "$BUILDER" sh -c '
   set -e
   mkdir -p /usr/local/lib/gitea-workflow
   for f in /tmp/agent-scripts/*.sh; do
@@ -90,6 +95,9 @@ sbx exec -u root "$BUILDER" sh -c '
       install -m 0755 "$f" "/usr/local/bin/$base"
     fi
   done
+  # Stamp the build version into the installed shared lib, so every sourced command and
+  # `gitea-version` report the workflow-repo commit this image was built from.
+  sed -i "s|^GITEA_WORKFLOW_VERSION=.*|GITEA_WORKFLOW_VERSION=\"$WF_VERSION\"|" /usr/local/lib/gitea-workflow/gitea-common.sh
   rm -rf /tmp/agent-scripts
 '
 
@@ -141,7 +149,7 @@ sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
 
 cat <<EOF
 
-Template saved: $TAG
+Template saved: $TAG  (workflow commit $WF_VERSION — agents can check with: gitea-version)
 Next:
   make allow_sbx_access_gitea            # once per host: egress rule (still required)
   cd <your-repo> && $REPO_ROOT/operator/new-agent.sh   # create a sandbox + attach

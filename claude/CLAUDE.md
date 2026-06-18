@@ -20,3 +20,6 @@ conflicts — use the **`open-pr` skill** (it has the commands). After opening a
 in the **background** (`gitea-pr-watch` via `run_in_background`, never foreground — it would
 block you) and loop the review cycle. Don't `git push` to Gitea or build API calls by hand;
 credentials are already in `~/.gitea-workflow`.
+
+Run `gitea-version` to see which workflow-repo commit this sandbox was built from (useful when
+reporting a tooling problem, so it can be traced to a specific build).
