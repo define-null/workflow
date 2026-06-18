@@ -1,7 +1,8 @@
 #!/bin/bash
 # Create a repo in Gitea, add a 'gitea' remote, and push it.
 
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'

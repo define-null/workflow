@@ -26,18 +26,37 @@ if [[ -z "$PR" ]]; then
   [[ -n "$PR" ]] || { echo "No open PR for the current branch. Pass a PR number." >&2; exit 1; }
 fi
 
+# Reject non-numeric timing args up front — a bad value would break the sleep/elapsed loop.
+[[ "$INTERVAL" =~ ^[1-9][0-9]*$ ]] || { echo "interval must be a positive integer (got '$INTERVAL')." >&2; exit 1; }
+[[ "$TIMEOUT"  =~ ^[1-9][0-9]*$ ]] || { echo "timeout must be a positive integer (got '$TIMEOUT')." >&2; exit 1; }
+
 # Signature = highest issue-comment id + highest review id; grows when either appears.
+# Returns non-zero (rather than aborting under set -e) if Gitea is briefly unreachable, so a
+# transient blip pauses the watch instead of killing the whole poller.
 snapshot() {
-  echo "$(gitea-api GET "/issues/$PR/comments" | jq 'if type=="array" then ([.[].id]|max // 0) else 0 end') \
-$(gitea-api GET "/pulls/$PR/reviews" | jq 'if type=="array" then ([.[].id]|max // 0) else 0 end')"
+  local ic rv
+  ic=$(gitea-api GET "/issues/$PR/comments" 2>/dev/null \
+        | jq 'if type=="array" then ([.[].id]|max // 0) else 0 end' 2>/dev/null) || return 1
+  rv=$(gitea-api GET "/pulls/$PR/reviews" 2>/dev/null \
+        | jq 'if type=="array" then ([.[].id]|max // 0) else 0 end' 2>/dev/null) || return 1
+  [[ -n "$ic" && -n "$rv" ]] || return 1
+  printf '%s %s' "$ic" "$rv"
 }
 
-base=$(snapshot)
+# Establish a baseline, retrying so a slow/restarting Gitea doesn't abort the watch outright.
+base=""; tries=0
+until base=$(snapshot); do
+  tries=$(( tries + 1 ))
+  (( tries >= 3 )) && { echo "Could not reach Gitea to baseline PR #$PR after $tries tries." >&2; exit 1; }
+  sleep "$INTERVAL"
+done
+
 echo "Watching PR #$PR for new comments (every ${INTERVAL}s, up to ${TIMEOUT}s)..."
 elapsed=0
 while (( elapsed < TIMEOUT )); do
   sleep "$INTERVAL"; elapsed=$(( elapsed + INTERVAL ))
-  if [[ "$(snapshot)" != "$base" ]]; then
+  cur=$(snapshot) || continue    # transient error: skip this tick, keep watching
+  if [[ "$cur" != "$base" ]]; then
     echo "New activity on PR #$PR — read it with: gitea-api GET /issues/$PR/comments  and  gitea-api GET /pulls/$PR/reviews"
     exit 0
   fi

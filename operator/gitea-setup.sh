@@ -2,7 +2,8 @@
 # Create host + agent Gitea credentials and save them to ./.gitea-workflow (gitignored).
 # Creates a separate agent user (default 'claude') so its PRs/comments are distinct from yours.
 
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'

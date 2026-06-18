@@ -33,6 +33,9 @@ source "$LIB"
 
 METHOD="${1:-}"; APIPATH="${2:-}"; BODY="${3:-}"
 [[ -n "$METHOD" && -n "$APIPATH" ]] || { usage >&2; exit 1; }
+# Path is appended to .../repos/<owner>/<repo>; without a leading '/' the URL silently
+# mangles (e.g. ".../repopulls/5"). Catch that early rather than emit a confusing 404.
+[[ "$APIPATH" == /* ]] || { echo "path must start with '/' (relative to /repos/<owner>/<repo>), got '$APIPATH'." >&2; exit 1; }
 
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "Not a git repository." >&2; exit 1; }
 REPO="$(gitea_repo_name)"

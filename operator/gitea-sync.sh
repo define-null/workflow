@@ -1,7 +1,8 @@
 #!/bin/bash
 # After merging a PR in Gitea, fast-forward the branch and push to GitHub (origin).
 
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'

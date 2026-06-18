@@ -1,7 +1,8 @@
 #!/bin/bash
 # Create a NEW sandbox from the Gitea-workflow template for a repo, then attach to it.
 
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'

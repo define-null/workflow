@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build an sbx template that bakes the Gitea config, agent scripts, and skills.
 
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'
