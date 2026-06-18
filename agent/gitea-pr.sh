@@ -17,7 +17,11 @@ EOF
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
-source "${HOME}/.gitea-workflow" 2>/dev/null || true
+# Load baked credentials if present. Existence-guarded on purpose: a bare `source` of a
+# MISSING file is a FATAL error under bash 3.2's set -e (it ignores `|| true`) and aborts
+# the script silently. The :?-checks below report clearly if these stay unset.
+# shellcheck source=/dev/null
+[[ -r "${HOME}/.gitea-workflow" ]] && source "${HOME}/.gitea-workflow"
 : "${GITEA_URL:?Set GITEA_URL (env var, or run gitea-setup.sh)}"
 : "${GITEA_USER:?Set GITEA_USER (env var, or run gitea-setup.sh)}"
 : "${GITEA_TOKEN:?Set GITEA_TOKEN (env var, or run gitea-setup.sh)}"

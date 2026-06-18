@@ -16,11 +16,15 @@ EOF
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-# shellcheck disable=SC1090
-source "${GITEA_CONFIG:-$SCRIPT_DIR/../.gitea-workflow}" 2>/dev/null || {
+GITEA_CFG="${GITEA_CONFIG:-$SCRIPT_DIR/../.gitea-workflow}"
+# Existence-guard before sourcing: a `source` of a MISSING file is a fatal, message-
+# swallowing error under bash 3.2's set -e (the `|| {...}` never runs), so check first.
+[[ -r "$GITEA_CFG" ]] || {
   echo "Run gitea-setup.sh first, or set GITEA_URL, GITEA_USER, GITEA_TOKEN in the environment." >&2
   exit 1
 }
+# shellcheck source=/dev/null
+source "$GITEA_CFG"
 
 REPO_PATH="${1:-$PWD}"
 cd "$REPO_PATH" || { echo "No such repo path: $REPO_PATH" >&2; exit 1; }
