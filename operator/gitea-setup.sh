@@ -3,7 +3,8 @@
 # Creates a separate agent user (default 'claude') so its PRs/comments are distinct from yours.
 
 set -Eeuo pipefail
-trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
+SELF="$(basename "$0")"   # named here so the ERR trap needn't run a command (which resets $?)
+trap 'echo "$SELF: unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'

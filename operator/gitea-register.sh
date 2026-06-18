@@ -2,7 +2,8 @@
 # Create a repo in Gitea, add a 'gitea' remote, and push it.
 
 set -Eeuo pipefail
-trap 'echo "$(basename "$0"): unexpected failure at line $LINENO (exit $?)" >&2' ERR
+SELF="$(basename "$0")"   # named here so the ERR trap needn't run a command (which resets $?)
+trap 'echo "$SELF: unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
 usage() {
   cat <<'EOF'
@@ -60,8 +61,15 @@ if [[ -n "${GITEA_AGENT_USER:-}" ]]; then
 fi
 
 GITEA_REMOTE_URL="$GITEA_URL/$GITEA_USER/$REPO_NAME.git"
-if git remote get-url gitea >/dev/null 2>&1; then
-  echo "  Remote 'gitea' already set: $(git remote get-url gitea)"
+if EXISTING_REMOTE=$(git remote get-url gitea 2>/dev/null); then
+  if [[ "$EXISTING_REMOTE" == "$GITEA_REMOTE_URL" ]]; then
+    echo "  Remote 'gitea' already set: $EXISTING_REMOTE"
+  else
+    # A stale remote (e.g. a different owner) would push to the wrong place and fail auth;
+    # repoint it at the URL this script just created/confirmed.
+    git remote set-url gitea "$GITEA_REMOTE_URL"
+    echo "  Remote 'gitea' repointed: $EXISTING_REMOTE -> $GITEA_REMOTE_URL"
+  fi
 else
   git remote add gitea "$GITEA_REMOTE_URL"
   echo "  Added remote: gitea -> $GITEA_REMOTE_URL"
