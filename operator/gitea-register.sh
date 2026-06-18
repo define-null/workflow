@@ -87,3 +87,30 @@ else
   git push --no-verify gitea "HEAD:$BRANCH"
   echo "Done. Agents can open PRs against '$BRANCH'."
 fi
+
+# Install the squash merge-message template on the base branch so PR merges produce a
+# clean commit (PR title + description, no "Reviewed-on:"/"Reviewed-by:" trailers). Gitea
+# reads this from the PR's base branch at merge time; a custom template fully replaces the
+# built-in message. Written via the contents API (a Gitea-side commit) so the local working
+# tree stays untouched — it reaches local/origin only when you next run gitea-sync.sh.
+TEMPLATE_SRC="$SCRIPT_DIR/gitea-templates/SQUASH_TEMPLATE.md"
+TEMPLATE_DST=".gitea/default_merge_message/SQUASH_TEMPLATE.md"
+if [[ -f "$TEMPLATE_SRC" ]]; then
+  EXISTS=$(curl --silent --show-error --max-time 30 -o /dev/null -w "%{http_code}" \
+    "$GITEA_URL/api/v1/repos/$GITEA_USER/$REPO_NAME/contents/$TEMPLATE_DST?ref=$BRANCH" \
+    -H "Authorization: token $GITEA_TOKEN") || { echo "Could not reach Gitea at $GITEA_URL." >&2; exit 1; }
+  if [[ "$EXISTS" == 200 ]]; then
+    echo "  Merge template already present on '$BRANCH'."
+  else
+    CONTENT_B64=$(base64 < "$TEMPLATE_SRC" | tr -d '\n')
+    PUT=$(curl --silent --show-error --max-time 30 -o /dev/null -w "%{http_code}" \
+      -X PUT "$GITEA_URL/api/v1/repos/$GITEA_USER/$REPO_NAME/contents/$TEMPLATE_DST" \
+      -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
+      -d "{\"branch\":\"$BRANCH\",\"message\":\"chore: add Gitea squash merge template\",\"content\":\"$CONTENT_B64\"}") \
+      || { echo "Could not reach Gitea at $GITEA_URL." >&2; exit 1; }
+    case "$PUT" in
+      201) echo "  Installed squash merge template on '$BRANCH' (merge commit: PR title + description, no Reviewed-on)." ;;
+      *)   echo "  Warning: could not install merge template (HTTP $PUT)." >&2 ;;
+    esac
+  fi
+fi
