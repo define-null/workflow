@@ -38,9 +38,19 @@ PR=$(gitea-api GET "/pulls?state=open&limit=50" \
 gitea-api GET "/pulls/$PR"            | jq '{state, mergeable, html_url}'   # status + conflict
 gitea-api GET "/issues/$PR/comments"  | jq -r '.[]|"[\(.user.login)] \(.body)"'   # conversation
 for rid in $(gitea-api GET "/pulls/$PR/reviews" | jq -r '.[].id'); do            # inline threads
-  gitea-api GET "/pulls/$PR/reviews/$rid/comments"
+  gitea-api GET "/pulls/$PR/reviews/$rid/comments" \
+    | jq -r '.[]|"#\(.id) \(if .resolver then "[RESOLVED] " else "" end)\(.path) pos=\(.position) commit=\(.commit_id[0:8]) [\(.user.login)] \(.body)"'
 done
 ```
+
+The `path`, `position`, and `commit_id` on each inline comment are what you need to reply
+**in its thread** (below) — keep them.
+
+**Skip resolved threads.** A comment whose `resolver` is non-null is settled — don't
+re-edit or reply to it (a reply does *not* reopen it; it just clutters a closed thread).
+Act only on comments with `resolver: null`. Leave *resolving* to the reviewer (they close a
+thread once they've verified your fix); don't resolve threads yourself. If you genuinely
+need to reopen one to push back, `gitea-api POST "/pulls/comments/<id>/unresolve"`.
 
 Comments not authored by you (`$GITEA_USER`) are the reviewer's.
 
@@ -56,12 +66,29 @@ Comments not authored by you (`$GITEA_USER`) are the reviewer's.
   each push so positions are fresh; use `git diff <original_commit_id> HEAD -- <path>` to see
   where the code moved.
 
-For each comment:
-- **Question / clarification** → reply, don't edit:
+For each comment, **reply where it lives** — Gitea keeps two separate streams and only one
+threads:
+
+- **Inline review comment** (came from `/pulls/$PR/reviews/$rid/comments`) → reply **in its
+  thread** by posting a new review comment anchored to the *same* `path` + `position` +
+  `commit_id` as the comment you're answering. Gitea 1.26 has no `in_reply_to`; identical
+  anchor == same thread (verified). Posting to `/issues/$PR/comments` instead would detach
+  your reply into the flat timeline — that's the wrong place for code feedback.
   ```bash
-  gitea-api POST "/issues/$PR/comments" "$(jq -n --arg b "<answer> (re: <file>, quoting the code)" '{body:$b}')"
+  # $CPATH/$CPOS/$CSHA are the path, position, commit_id of the comment you're replying to.
+  gitea-api POST "/pulls/$PR/reviews" "$(jq -n \
+    --arg sha "$CSHA" --arg path "$CPATH" --argjson pos "$CPOS" --arg b "<answer>" \
+    '{event:"COMMENT", commit_id:$sha, comments:[{path:$path, new_position:$pos, body:$b}]}')"
   ```
-- **Change request** → edit, commit on the same branch, push:
+  Use `new_position` for the new-file side (the usual case); for a comment on a *deleted*
+  line use `old_position` instead.
+- **General conversation comment** (came from `/issues/$PR/comments`, not tied to code) →
+  that timeline is flat, so just post a top-level comment:
+  ```bash
+  gitea-api POST "/issues/$PR/comments" "$(jq -n --arg b "<answer>" '{body:$b}')"
+  ```
+- **Change request** → edit, commit on the same branch, push (and reply in-thread as above to
+  note what you changed):
   ```bash
   git add -A && git commit -m "<what changed>"
   gitea-push
