@@ -55,6 +55,10 @@ the **current branch** (the agent's base) or the **whole repo**; set `GITEA_PUSH
 to skip the prompt. LFS blobs are never uploaded (`--no-verify`) — this repo reviews code,
 not binaries — so pushes don't stall on large or missing LFS objects.
 
+It also installs `.gitea/default_merge_message/SQUASH_TEMPLATE.md` on the base branch so a
+PR merge (Gitea defaults to **squash** here, set in `docker-compose.yml`) yields a clean
+commit — the PR title and description, without Gitea's `Reviewed-on:`/`Reviewed-by:` trailers.
+
 ## Per-task flow
 
 ```bash
@@ -66,8 +70,8 @@ gitea-pr <base-branch> "<title>" "<body>"
 
 # 3. review in the Gitea UI; when done, tell the agent
 
-# 4. agent addresses feedback (inside the sandbox)
-gitea-pr-comments        # review comments + mergeable/conflict status
+# 4. agent addresses feedback (inside the sandbox) — the open-pr skill reads the review
+#    threads with gitea-api, replies in-thread, and pushes
 gitea-push               # push follow-ups; the open PR updates
 
 # 5. after merging in Gitea, sync to GitHub (from the host repo)
@@ -81,8 +85,8 @@ Worth knowing:
   bind-mounts instead. Run it again for parallel agents on one repo.
 - The PR's **base branch must already exist in Gitea**, or PR creation returns 404 (the
   push still succeeds independently).
-- `mergeable: NO` from `gitea-pr-comments` means a conflict — the agent rebases the base
-  in and re-pushes.
+- `mergeable: false` from `gitea-api GET /pulls/<n>` means a conflict — the agent merges the
+  base in and re-pushes (a non-force update).
 
 ## Reference
 
@@ -104,7 +108,7 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 | Script | Purpose |
 |---|---|
 | `gitea-setup.sh <user> <pass> [url]` | Create your token + a separate agent user (`claude`) and token; write `./.gitea-workflow`. |
-| `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push current branch or whole repo (LFS-skipped). |
+| `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push branch(es), install the squash merge-message template (LFS-skipped). |
 | `build-template.sh [agent] [tag]` | Bake config + agent scripts + skills into a template. |
 | `new-agent.sh [name] [repo]` | Spawn a `--clone` sandbox from the template + attach (prints the `sbx` commands). |
 | `gitea-sync.sh [branch] [repo]` | Fast-forward a merged branch and push to `origin`. |
@@ -116,7 +120,8 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 | `gitea-pr <base> <title> [body]` | Push current branch + open a PR. |
 | `gitea-push [repo]` | Push follow-up commits to update an open PR. |
 | `gitea-api <method> <path> [json]` | Authed Gitea API call for the repo — read/post comments, reviews, etc. |
-| `gitea-pr-watch [pr] [interval] [timeout]` | Background-poll until the reviewer comments. |
+| `gitea-pr-watch [pr] [interval] [timeout]` | Background-poll until reviewer activity (exits 0 on activity **or** idle timeout — re-arm). |
+| `gitea-version` | Print the workflow-repo commit this template was built from. |
 
 Reading and addressing review comments is the agent's job (via `gitea-api` + `git`), driven
 by the `open-pr` skill — there's no comment-formatting script, because a line number isn't a
