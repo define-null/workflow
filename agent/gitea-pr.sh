@@ -11,6 +11,8 @@ Usage: gitea-pr <base-branch> <title> [body] [repo-path]
   base-branch  branch to merge into (must already exist in Gitea)
   repo-path    default: current dir
 Credentials come from ~/.gitea-workflow (or GITEA_URL/USER/TOKEN in the env).
+Set GITEA_REPO to override the repo name (needed when working in a git worktree
+whose directory name differs from the repo).
 EOF
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
@@ -21,6 +23,13 @@ source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_TOKEN:?Set GITEA_TOKEN (env var, or run gitea-setup.sh)}"
 GITEA_OWNER="${GITEA_OWNER:-$GITEA_USER}"   # repo namespace (the owner); falls back to the user
 command -v jq >/dev/null 2>&1 || { echo "gitea-pr needs jq." >&2; exit 1; }
+
+# Shared helpers (gitea_repo_name). Baked lib path first; fall back to a copy beside this
+# script when running from the repo checkout.
+LIB="${GITEA_WORKFLOW_LIB:-/usr/local/lib/gitea-workflow/gitea-common.sh}"
+[[ -r "$LIB" ]] || LIB="$(dirname "$0")/gitea-common.sh"
+# shellcheck source=/dev/null
+source "$LIB"
 
 if [[ -z "${1:-}" || -z "${2:-}" ]]; then
   usage >&2
@@ -33,8 +42,8 @@ BODY="${3:-}"
 REPO_PATH="${4:-$PWD}"
 
 cd "$REPO_PATH" || { echo "No such repo path: $REPO_PATH" >&2; exit 1; }
-TOPLEVEL=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "$REPO_PATH is not a git repository." >&2; exit 1; }
-REPO_NAME="$(basename "$TOPLEVEL")"
+git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "$REPO_PATH is not a git repository." >&2; exit 1; }
+REPO_NAME="$(gitea_repo_name)"
 HEAD_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 if [[ "$HEAD_BRANCH" == "$BASE" ]]; then

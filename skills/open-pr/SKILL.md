@@ -12,7 +12,11 @@ build auth by hand):
 - `gitea-push` — push follow-up commits to update the PR.
 - `gitea-api <METHOD> <path> [json]` — authed Gitea API call for this repo, prints raw JSON.
   Paths are relative to the repo, e.g. `gitea-api GET /pulls/5/reviews`.
-- `gitea-pr-watch` — block until the reviewer comments (run it in the background).
+- `gitea-pr-watch` — block until the reviewer comments (run it in the background). Returns on
+  reviewer activity **or** an idle timeout (both exit 0); on timeout just start it again.
+
+Build any JSON body with `jq -n --arg` (as shown below) — never an inline double-quoted
+string: backticks or `$(…)` in the text get run by your shell and corrupt the payload.
 
 ## Opening a PR
 
@@ -71,7 +75,7 @@ Then summarize what you changed or answered, and start another background `gitea
 not rebase — `gitea-push` is a non-force push) and re-push:
 
 ```bash
-REPO="$(basename "$(git rev-parse --show-toplevel)")"
+REPO="${GITEA_REPO:-$(basename "$(git remote get-url origin 2>/dev/null || git rev-parse --show-toplevel)" .git)}"
 git -c http.extraHeader="Authorization: token $GITEA_TOKEN" fetch "$GITEA_URL/$GITEA_OWNER/$REPO.git" <base-branch>
 git merge FETCH_HEAD     # resolve conflicts, git add, git commit
 gitea-push

@@ -10,14 +10,16 @@ can re-read it with gitea-api. Run it in the BACKGROUND (run_in_background) — 
 blocks your main thread.
 
 Usage: gitea-pr-watch [pr-number] [interval-seconds] [timeout-seconds]
-  defaults: open PR for the current branch, interval 30, timeout 1800
+  defaults: open PR for the current branch, interval 30, timeout 3600
+Exits 0 on new activity AND on idle timeout (re-run to keep watching) — an idle
+timeout is not a failure. Real errors (no PR, bad args, missing jq) exit 1.
 EOF
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 command -v jq >/dev/null 2>&1 || { echo "gitea-pr-watch needs jq." >&2; exit 1; }
 
-PR="${1:-}"; INTERVAL="${2:-30}"; TIMEOUT="${3:-1800}"
+PR="${1:-}"; INTERVAL="${2:-30}"; TIMEOUT="${3:-3600}"
 if [[ -z "$PR" ]]; then
   BRANCH="$(git rev-parse --abbrev-ref HEAD)"
   PR="$(gitea-api GET "/pulls?state=open&limit=50" | jq -r --arg b "$BRANCH" 'map(select(.head.ref==$b)) | .[0].number // empty')"
@@ -40,5 +42,5 @@ while (( elapsed < TIMEOUT )); do
     exit 0
   fi
 done
-echo "No new comments after ${TIMEOUT}s." >&2
-exit 1
+echo "No new activity on PR #$PR after ${TIMEOUT}s — re-run gitea-pr-watch to keep watching."
+exit 0

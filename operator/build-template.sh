@@ -73,13 +73,21 @@ sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUI
   rm -f /tmp/.gitea-workflow
 '
 
-# Install the agent helper scripts on PATH (needs root for /usr/local/bin).
+# Install the agent helper scripts on PATH (needs root for /usr/local/bin). The shared
+# library (gitea-common.sh) is sourced by the others, not run — it goes in a lib dir,
+# keeping its .sh name, so it never becomes a PATH command.
 sbx cp "$REPO_ROOT/agent" "$BUILDER:/tmp/agent-scripts"
 sbx exec -u root "$BUILDER" sh -c '
   set -e
+  mkdir -p /usr/local/lib/gitea-workflow
   for f in /tmp/agent-scripts/*.sh; do
     [ -e "$f" ] || continue
-    install -m 0755 "$f" "/usr/local/bin/$(basename "$f" .sh)"
+    base="$(basename "$f" .sh)"
+    if [ "$base" = gitea-common ]; then
+      install -m 0644 "$f" "/usr/local/lib/gitea-workflow/gitea-common.sh"
+    else
+      install -m 0755 "$f" "/usr/local/bin/$base"
+    fi
   done
   rm -rf /tmp/agent-scripts
 '

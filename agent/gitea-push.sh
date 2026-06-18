@@ -8,6 +8,8 @@ usage() {
 Push the current branch to Gitea to update an open PR (auth in header).
 
 Usage: gitea-push [repo-path]
+  Set GITEA_REPO to override the repo name (needed in a git worktree whose
+  directory name differs from the repo).
 EOF
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
@@ -18,10 +20,17 @@ source "${HOME}/.gitea-workflow" 2>/dev/null || true
 : "${GITEA_TOKEN:?Set GITEA_TOKEN}"
 GITEA_OWNER="${GITEA_OWNER:-$GITEA_USER}"
 
+# Shared helpers (gitea_repo_name). Baked lib path first; fall back to a copy beside this
+# script when running from the repo checkout.
+LIB="${GITEA_WORKFLOW_LIB:-/usr/local/lib/gitea-workflow/gitea-common.sh}"
+[[ -r "$LIB" ]] || LIB="$(dirname "$0")/gitea-common.sh"
+# shellcheck source=/dev/null
+source "$LIB"
+
 REPO_PATH="${1:-$PWD}"
 cd "$REPO_PATH" || { echo "No such repo path: $REPO_PATH" >&2; exit 1; }
-TOPLEVEL=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "$REPO_PATH is not a git repository." >&2; exit 1; }
-REPO="$(basename "$TOPLEVEL")"
+git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "$REPO_PATH is not a git repository." >&2; exit 1; }
+REPO="$(gitea_repo_name)"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 echo "Pushing $BRANCH to gitea..."
