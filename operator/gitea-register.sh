@@ -1,7 +1,7 @@
 #!/bin/bash
 # Create a repo in Gitea, add a 'gitea' remote, and push it.
 
-set -Eeuo pipefail
+set -euo pipefail
 SELF="$(basename "$0")"   # named here so the ERR trap needn't run a command (which resets $?)
 trap 'echo "$SELF: unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
@@ -90,14 +90,19 @@ if [[ -z "$SCOPE" ]]; then
   fi
 fi
 
+# Authenticate the push with the host token in a header (same as the agent scripts) so it
+# never falls back to an interactive git credential prompt. GITEA_TOKEN is set (it just
+# created the repo above); the array always has 2 elements, so it's safe under `set -u`.
+GIT_AUTH=(-c "http.extraHeader=Authorization: token $GITEA_TOKEN")
+
 if [[ "$SCOPE" == all ]]; then
   echo "Pushing all branches + tags (LFS upload skipped)..."
-  git push --no-verify gitea --all
-  git push --no-verify gitea --tags
+  git "${GIT_AUTH[@]}" push --no-verify gitea --all
+  git "${GIT_AUTH[@]}" push --no-verify gitea --tags
   echo "Done. Agents can open PRs against any pushed branch."
 else
   echo "Pushing branch '$BRANCH' (LFS upload skipped)..."
-  git push --no-verify gitea "HEAD:$BRANCH"
+  git "${GIT_AUTH[@]}" push --no-verify gitea "HEAD:$BRANCH"
   echo "Done. Agents can open PRs against '$BRANCH'."
 fi
 

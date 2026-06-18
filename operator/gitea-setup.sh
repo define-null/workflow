@@ -2,7 +2,7 @@
 # Create host + agent Gitea credentials and save them to ./.gitea-workflow (gitignored).
 # Creates a separate agent user (default 'claude') so its PRs/comments are distinct from yours.
 
-set -Eeuo pipefail
+set -euo pipefail
 SELF="$(basename "$0")"   # named here so the ERR trap needn't run a command (which resets $?)
 trap 'echo "$SELF: unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
@@ -100,14 +100,16 @@ EOF
 chmod 600 "$CONFIG_FILE"
 
 # Store the host token in git's keychain helper so host git push/fetch don't prompt.
-PROTO="${GITEA_URL%%://*}"; HOSTPORT="${GITEA_URL#*://}"; HOST="${HOSTPORT%%/*}"; PORT=""
-case "$HOST" in *:*) PORT="${HOST##*:}"; HOST="${HOST%%:*}" ;; esac
+# git's credential protocol carries the port IN the host field (e.g. localhost:3000), not as
+# a separate attribute — so keep host[:port] intact, or the stored entry won't match on lookup
+# and git will prompt anyway.
+PROTO="${GITEA_URL%%://*}"; HOSTPORT="${GITEA_URL#*://}"; HOST="${HOSTPORT%%/*}"
 
 keychain_note="Git credentials for $HOST stored in the macOS keychain (git push/fetch won't prompt)."
 if ! git config --global credential.helper osxkeychain 2>/dev/null; then
   keychain_note="WARNING: could not configure the git credential helper (non-fatal)."
 elif ! {
-  echo "protocol=$PROTO"; echo "host=$HOST"; [[ -n "$PORT" ]] && echo "port=$PORT"
+  echo "protocol=$PROTO"; echo "host=$HOST"
   echo "username=$USER"; echo "password=$HUMAN_TOKEN"; echo
 } | git credential approve 2>/dev/null; then
   keychain_note="WARNING: could not store git credentials in the keychain (non-fatal)."

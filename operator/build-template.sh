@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build an sbx template that bakes the Gitea config, agent scripts, and skills.
 
-set -Eeuo pipefail
+set -euo pipefail
 SELF="$(basename "$0")"   # named here so the ERR trap needn't run a command (which resets $?)
 trap 'echo "$SELF: unexpected failure at line $LINENO (exit $?)" >&2' ERR
 
