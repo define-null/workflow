@@ -31,20 +31,26 @@ if [[ "$KIND" == claude ]]; then
   claude plugin marketplace add obra/superpowers
   claude plugin install superpowers@superpowers-dev
 
-  echo "Installing Claude skills..."
-  mkdir -p "$HOME/.claude/skills"
-  npx add-skill leonardomso/rust-skills -y
-  npx skills add https://github.com/planetscale/database-skills --skill postgres -y
-
+  SKILLS_DIR="$HOME/.claude/skills"
 elif [[ "$KIND" == codex ]]; then
-  echo "Installing Codex skills..."
-  mkdir -p "$HOME/.codex/skills"
-  npx skills add https://github.com/zhanghandong/rust-skills -y
-  npx skills add https://github.com/planetscale/database-skills --skill postgres -y
-  codex --enable skills || echo "codex --enable skills: skipped/failed (non-fatal)"
+  SKILLS_DIR="$HOME/.codex/skills"
 else
   echo "Unknown agent kind: $KIND" >&2
   exit 1
+fi
+
+# Shared skills for both kinds (same SKILL.md format), into the kind's skills dir.
+echo "Installing skills into $SKILLS_DIR..."
+mkdir -p "$SKILLS_DIR"
+# rust-skills ships SKILL.md + a sibling rules/ dir (NOT the skills/<name>/ layout that
+# `npx skills add` copies), so its index is useless without rules/. Clone the whole repo —
+# the repo's own documented install — so both files land together.
+rm -rf "$SKILLS_DIR/rust-skills"
+git clone --depth 1 https://github.com/leonardomso/rust-skills "$SKILLS_DIR/rust-skills"
+npx skills add https://github.com/planetscale/database-skills --skill postgres -y
+
+if [[ "$KIND" == codex ]]; then
+  codex --enable skills || echo "codex --enable skills: skipped/failed (non-fatal)"
 fi
 
 echo "== Installing shared toolchain =="
