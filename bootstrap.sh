@@ -39,12 +39,10 @@ else
   exit 1
 fi
 
-# Shared skills for both kinds (same SKILL.md format), into the kind's skills dir.
 echo "Installing skills into $SKILLS_DIR..."
 mkdir -p "$SKILLS_DIR"
-# rust-skills ships SKILL.md + a sibling rules/ dir (NOT the skills/<name>/ layout that
-# `npx skills add` copies), so its index is useless without rules/. Clone the whole repo —
-# the repo's own documented install — so both files land together.
+# rust-skills is a root SKILL.md + sibling rules/ dir that `npx skills add` won't copy
+# together, so clone the whole repo (its documented install).
 rm -rf "$SKILLS_DIR/rust-skills"
 git clone --depth 1 https://github.com/leonardomso/rust-skills "$SKILLS_DIR/rust-skills"
 npx skills add https://github.com/planetscale/database-skills --skill postgres -y
