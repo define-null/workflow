@@ -10,12 +10,16 @@ usage() {
 Build an sbx template so agents can open PRs against the host Gitea with no setup.
 
 Usage: build-template.sh [AGENT] [TAG]
-  AGENT   sbx agent to base the template on (default: claude)
-  TAG     image tag to save                 (default: gitea-workflow:v1)
+  AGENT   sbx agent to base the template on (default: claude; use 'codex' for Codex)
+  TAG     image tag to save                 (default: gitea-workflow-<kind>:v1)
 
-Bakes ~/.gitea-workflow (token, URL rewritten to host.docker.internal), agent/*.sh
-on PATH, skills/* and claude/CLAUDE.md, then runs bootstrap.sh in the builder for
-your extra plugins/skills/tools.
+The build KIND (claude|codex) is derived from AGENT unless WORKFLOW_AGENT_KIND is set.
+It selects the agent Gitea identity to bake and the instruction format:
+  claude -> ~/.claude/CLAUDE.md + ~/.claude/skills/*  (skill auto-surfaces the commands)
+  codex  -> ~/.codex/AGENTS.md  (commands inlined; Codex has no skills)
+
+Both bake ~/.gitea-workflow (token, URL rewritten to host.docker.internal) and agent/*.sh
+on PATH, then run bootstrap.sh in the builder for your extra tools.
 
 SECURITY: the token is baked into image layers. Keep the image local (never
 `sbx template save --output`), and rebuild after rotating the token.
@@ -24,7 +28,13 @@ EOF
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
 
 AGENT="${1:-claude}"
-TAG="${2:-gitea-workflow:v1}"
+# KIND drives which identity + instruction set to bake. Derive it from the agent image name
+# unless overridden — sbx agent images are named 'claude' / 'codex'.
+case "${WORKFLOW_AGENT_KIND:-$AGENT}" in
+  *codex*) KIND=codex ;;
+  *)       KIND=claude ;;
+esac
+TAG="${2:-gitea-workflow-$KIND:v1}"
 BUILDER="gitea-template-builder"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,10 +51,16 @@ WF_VERSION="$(git -C "$REPO_ROOT" describe --always --dirty 2>/dev/null || echo 
 # shellcheck disable=SC1090
 source "$HOST_CONFIG"
 : "${GITEA_USER:?GITEA_USER (repo owner) not set in $HOST_CONFIG}"
-: "${GITEA_AGENT_USER:?GITEA_AGENT_USER not set in $HOST_CONFIG — re-run gitea-setup.sh}"
-: "${GITEA_AGENT_TOKEN:?GITEA_AGENT_TOKEN not set in $HOST_CONFIG — re-run gitea-setup.sh}"
 
-echo "Building template '$TAG' from agent '$AGENT' (workflow commit $WF_VERSION)..."
+# Pick the agent identity for this KIND. bash 3.2 has no ${var^^}, so map explicitly.
+case "$KIND" in
+  claude) BAKE_USER="${GITEA_AGENT_USER:-}"; BAKE_TOKEN="${GITEA_AGENT_TOKEN:-}" ;;
+  codex)  BAKE_USER="${GITEA_CODEX_USER:-}"; BAKE_TOKEN="${GITEA_CODEX_TOKEN:-}" ;;
+esac
+: "${BAKE_USER:?no agent user for kind '$KIND' in $HOST_CONFIG — re-run gitea-setup.sh}"
+: "${BAKE_TOKEN:?no agent token for kind '$KIND' in $HOST_CONFIG — re-run gitea-setup.sh}"
+
+echo "Building template '$TAG' (kind '$KIND', identity '$BAKE_USER') from agent '$AGENT' (workflow commit $WF_VERSION)..."
 
 # Fresh builder sandbox (drop any stale one first so --name is free).
 sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
@@ -63,12 +79,12 @@ mkdir -p "$TMP_DIR"
 TMP_CONFIG="$(mktemp "$TMP_DIR/gitea-config.XXXXXX")"
 trap 'rm -f "$TMP_CONFIG"' EXIT
 # Bake the AGENT identity: GITEA_OWNER is the repo namespace (you); GITEA_USER/TOKEN are
-# the agent. The host token is never baked.
+# the per-kind agent (claude or codex). The host token is never baked.
 cat > "$TMP_CONFIG" <<EOF
 export GITEA_URL="$SANDBOX_URL"
 export GITEA_OWNER="$GITEA_USER"
-export GITEA_USER="$GITEA_AGENT_USER"
-export GITEA_TOKEN="$GITEA_AGENT_TOKEN"
+export GITEA_USER="$BAKE_USER"
+export GITEA_TOKEN="$BAKE_TOKEN"
 EOF
 
 # Place config in the agent's home, owned by the agent user, mode 0600. Done as
@@ -102,31 +118,41 @@ sbx exec -u root -e "WF_VERSION=$WF_VERSION" "$BUILDER" sh -c '
   rm -rf /tmp/agent-scripts
 '
 
-# Bake the Claude skills so the agent knows to use the gitea-* commands.
-# Each skills/<name>/ lands at ~/.claude/skills/<name>/, owned by the agent user.
-sbx cp "$REPO_ROOT/skills" "$BUILDER:/tmp/skills"
-sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
-  set -e
-  mkdir -p "$H/.claude/skills"
-  for d in /tmp/skills/*/; do
-    [ -d "$d" ] || continue
-    name="$(basename "$d")"
-    rm -rf "$H/.claude/skills/$name"
-    cp -r "$d" "$H/.claude/skills/$name"
-  done
-  chown -R "$U:$G" "$H/.claude/skills"
-  rm -rf /tmp/skills
-'
-
-# Bake a user-level CLAUDE.md so the agent is told about the PR workflow every session
-# (always loaded into context), reinforcing skill discovery.
-sbx cp "$REPO_ROOT/claude/CLAUDE.md" "$BUILDER:/tmp/CLAUDE.md"
-sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
-  set -e
-  mkdir -p "$H/.claude"
-  install -m 644 -o "$U" -g "$G" /tmp/CLAUDE.md "$H/.claude/CLAUDE.md"
-  rm -f /tmp/CLAUDE.md
-'
+# Bake the per-kind agent instructions so every session knows the PR workflow.
+if [[ "$KIND" == claude ]]; then
+  # Claude: skills (auto-surfaced by description) + a user-level CLAUDE.md (always in context).
+  # Each skills/<name>/ lands at ~/.claude/skills/<name>/, owned by the agent user.
+  sbx cp "$REPO_ROOT/skills" "$BUILDER:/tmp/skills"
+  sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+    set -e
+    mkdir -p "$H/.claude/skills"
+    for d in /tmp/skills/*/; do
+      [ -d "$d" ] || continue
+      name="$(basename "$d")"
+      rm -rf "$H/.claude/skills/$name"
+      cp -r "$d" "$H/.claude/skills/$name"
+    done
+    chown -R "$U:$G" "$H/.claude/skills"
+    rm -rf /tmp/skills
+  '
+  sbx cp "$REPO_ROOT/claude/CLAUDE.md" "$BUILDER:/tmp/CLAUDE.md"
+  sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+    set -e
+    mkdir -p "$H/.claude"
+    install -m 644 -o "$U" -g "$G" /tmp/CLAUDE.md "$H/.claude/CLAUDE.md"
+    rm -f /tmp/CLAUDE.md
+  '
+else
+  # Codex: no skills concept — the PR commands are inlined in a global ~/.codex/AGENTS.md,
+  # which Codex reads on the first turn of every session.
+  sbx cp "$REPO_ROOT/codex/AGENTS.md" "$BUILDER:/tmp/AGENTS.md"
+  sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUILDER" sh -c '
+    set -e
+    mkdir -p "$H/.codex"
+    install -m 644 -o "$U" -g "$G" /tmp/AGENTS.md "$H/.codex/AGENTS.md"
+    rm -f /tmp/AGENTS.md
+  '
+fi
 
 # Optional: run the repo's bootstrap.sh inside the builder (as the agent user) to bake in
 # extra tools / Claude plugins / skills. It needs egress to its install sources — allow
@@ -134,7 +160,8 @@ sbx exec -u root -e "U=$AGENT_USER" -e "G=$AGENT_GROUP" -e "H=$AGENT_HOME" "$BUI
 if [[ -f "$REPO_ROOT/bootstrap.sh" ]]; then
   echo "Running bootstrap.sh in the builder..."
   sbx cp "$REPO_ROOT/bootstrap.sh" "$BUILDER:/tmp/bootstrap.sh"
-  sbx exec "$BUILDER" bash /tmp/bootstrap.sh        # as the agent user; `bash` needs no chmod
+  # WORKFLOW_AGENT_KIND tells bootstrap.sh whether to run the Claude-only installs.
+  sbx exec -e "WORKFLOW_AGENT_KIND=$KIND" "$BUILDER" bash /tmp/bootstrap.sh   # as the agent user; `bash` needs no chmod
   sbx exec -u root "$BUILDER" rm -f /tmp/bootstrap.sh   # root: /tmp is sticky + host-owned
 fi
 
@@ -150,10 +177,10 @@ sbx rm -f "$BUILDER" >/dev/null 2>&1 || true
 
 cat <<EOF
 
-Template saved: $TAG  (workflow commit $WF_VERSION — agents can check with: gitea-version)
+Template saved: $TAG  (kind '$KIND', workflow commit $WF_VERSION — agents can check with: gitea-version)
 Next:
   make allow_sbx_access_gitea            # once per host: egress rule (still required)
-  cd <your-repo> && $REPO_ROOT/operator/new-agent.sh   # create a sandbox + attach
+  cd <your-repo> && $REPO_ROOT/operator/new-agent.sh --$KIND   # create a sandbox + attach
 
   (new-agent.sh runs from inside your repo and makes a uniquely-named sandbox each
    time, so you can run several agents on one repo. It prints the 'sbx' commands.)

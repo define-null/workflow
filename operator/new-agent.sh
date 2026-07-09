@@ -10,18 +10,31 @@ usage() {
 Create a sandbox from the template for a repo and attach (run from inside the repo).
 Each run makes a distinctly-named sandbox, so several agents can work one repo at once.
 
-Usage: new-agent.sh [name] [repo-path]   (repo-path defaults to current dir)
-  GITEA_TEMPLATE_AGENT   image agent (default claude)
-  GITEA_TEMPLATE_TAG     image tag (default gitea-workflow:v1)
+Usage: new-agent.sh [--claude|--codex|--kind KIND] [name] [repo-path]
+  --claude / --codex     which agent to spawn (default claude); picks the matching template
+  name                   sandbox name (default <repo>-<pid>)
+  repo-path              default: current dir
+  GITEA_AGENT_KIND       same as --claude/--codex (default claude)
+  GITEA_TEMPLATE_AGENT   override the sbx image agent (default: the kind)
+  GITEA_TEMPLATE_TAG     override the image tag (default gitea-workflow-<kind>:v1)
   GITEA_SBX_CLONE=0      disable --clone (bind-mount the repo instead of a read-only clone)
 EOF
 }
-case "${1:-}" in -h|--help) usage; exit 0 ;; esac
+
+KIND="${GITEA_AGENT_KIND:-claude}"
+# Optional leading kind selector, so the positional [name] [repo] args are unchanged.
+case "${1:-}" in
+  -h|--help) usage; exit 0 ;;
+  --claude)  KIND=claude; shift ;;
+  --codex)   KIND=codex;  shift ;;
+  --kind)    KIND="${2:?--kind needs a value (claude|codex)}"; shift 2 ;;
+esac
+case "$KIND" in claude|codex) ;; *) echo "Unknown kind '$KIND' (want claude|codex)." >&2; exit 1 ;; esac
 
 NAME="${1:-}"
 REPO_PATH="${2:-$PWD}"
-AGENT="${GITEA_TEMPLATE_AGENT:-claude}"
-TAG="${GITEA_TEMPLATE_TAG:-gitea-workflow:v1}"
+AGENT="${GITEA_TEMPLATE_AGENT:-$KIND}"
+TAG="${GITEA_TEMPLATE_TAG:-gitea-workflow-$KIND:v1}"
 
 CLONE_FLAG="--clone"
 [[ "${GITEA_SBX_CLONE:-1}" == 0 ]] && CLONE_FLAG=""

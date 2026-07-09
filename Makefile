@@ -3,8 +3,11 @@
 GITEA_RESOURCE ?= localhost:3000
 # Repo-local credentials (gitignored). The template's baked agent token — keep local.
 GITEA_CONFIG ?= $(CURDIR)/.gitea-workflow
-GITEA_TEMPLATE_AGENT ?= claude
-GITEA_TEMPLATE_TAG ?= gitea-workflow:v1
+# KIND selects the agent tool; the image agent + tag default from it. Build Codex with:
+#   make build_sbx_template KIND=codex
+KIND ?= claude
+GITEA_TEMPLATE_AGENT ?= $(KIND)
+GITEA_TEMPLATE_TAG ?= gitea-workflow-$(KIND):v1
 
 .PHONY: allow_sbx_access_gitea disallow_sbx_access_gitea show_sbx_gitea_policy \
         build_sbx_template wipe_installation
@@ -22,13 +25,14 @@ show_sbx_gitea_policy:
 	sbx policy ls
 
 ## Build the sbx template that bakes Gitea config + helper scripts.
-## Override agent/tag: make build_sbx_template GITEA_TEMPLATE_AGENT=codex GITEA_TEMPLATE_TAG=gitea:v2
+## Pick the tool with KIND: make build_sbx_template KIND=codex   (default claude)
 build_sbx_template:
-	GITEA_CONFIG="$(GITEA_CONFIG)" ./operator/build-template.sh "$(GITEA_TEMPLATE_AGENT)" "$(GITEA_TEMPLATE_TAG)"
+	GITEA_CONFIG="$(GITEA_CONFIG)" WORKFLOW_AGENT_KIND="$(KIND)" \
+		./operator/build-template.sh "$(GITEA_TEMPLATE_AGENT)" "$(GITEA_TEMPLATE_TAG)"
 
-## Wipe everything: Gitea data, template, egress rule, local config.
+## Wipe everything: Gitea data, both templates, egress rule, local config.
 wipe_installation:
 	docker compose down -v
-	sbx template rm $(GITEA_TEMPLATE_TAG)
+	sbx template rm gitea-workflow-claude:v1 gitea-workflow-codex:v1 2>/dev/null || true
 	$(MAKE) disallow_sbx_access_gitea
 	rm -f .gitea-workflow && rm -rf .tmp
