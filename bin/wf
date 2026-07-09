@@ -37,7 +37,7 @@ One-time setup:
 
 Per repo / per task:
   register [repo]               Register a repo in Gitea (add 'gitea' remote, push)
-  new [--codex] [--tag T] [nm]  Spawn a sandbox agent for a repo and attach
+  new [--codex] [name] [repo]   Spawn a sandbox agent for a repo (--tag T pins the image)
   sync [branch] [repo]          Fast-forward a merged branch and push to origin (GitHub)
 
 Other:

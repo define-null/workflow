@@ -15,6 +15,8 @@ Usage: new-agent.sh [--claude|--codex|--kind KIND] [--tag TAG] [name] [repo-path
   --tag TAG              image tag to run (default gitea-workflow-<kind>:v1)
   name                   sandbox name (default <repo>-<pid>)
   repo-path              default: current dir
+  A lone path-like argument is taken as the repo, so `new-agent.sh ~/path/to/repo`
+  works without naming the sandbox. Give both to set the name too: `name repo-path`.
   GITEA_AGENT_KIND       same as --claude/--codex (default claude)
   GITEA_TEMPLATE_AGENT   override the sbx image agent (default: the kind)
   GITEA_TEMPLATE_TAG     override the image tag (--tag wins; default gitea-workflow-<kind>:v1)
@@ -41,6 +43,12 @@ case "$KIND" in claude|codex) ;; *) echo "Unknown kind '$KIND' (want claude|code
 
 NAME="${1:-}"
 REPO_PATH="${2:-$PWD}"
+# Convenience: a lone path-like argument is the repo, not the sandbox name — so
+# `new-agent.sh ~/path/to/repo` works without inventing a name (auto-named below).
+if [[ $# -eq 1 && ( "$NAME" == */* || -d "$NAME" ) ]]; then
+  REPO_PATH="$NAME"
+  NAME=""
+fi
 AGENT="${GITEA_TEMPLATE_AGENT:-$KIND}"
 # --tag wins over GITEA_TEMPLATE_TAG, which wins over the default.
 TAG="${TAG_OVERRIDE:-${GITEA_TEMPLATE_TAG:-gitea-workflow-$KIND:v1}}"
