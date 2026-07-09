@@ -34,6 +34,7 @@ _wf() {
         '--claude[spawn a Claude agent]' \
         '--codex[spawn a Codex agent]' \
         '--kind[agent kind]:kind:(claude codex)' \
+        '--tag[image tag to run]:tag:' \
         '*:name or repo path:_files -/' ;;
     policy)     _values 'action' allow deny show ;;
     completion) _values 'shell' bash zsh ;;

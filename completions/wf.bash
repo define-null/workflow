@@ -19,7 +19,7 @@ _wf() {
   sub="${COMP_WORDS[1]}"
   case "$sub" in
     build)      COMPREPLY=( $(compgen -W "--claude --codex --tag" -- "$cur") ) ;;
-    new)        COMPREPLY=( $(compgen -W "--claude --codex --kind" -- "$cur") ) ;;
+    new)        COMPREPLY=( $(compgen -W "--claude --codex --kind --tag" -- "$cur") ) ;;
     policy)     COMPREPLY=( $(compgen -W "allow deny show" -- "$cur") ) ;;
     completion) COMPREPLY=( $(compgen -W "bash zsh" -- "$cur") ) ;;
     help)       COMPREPLY=( $(compgen -W "$cmds" -- "$cur") ) ;;
