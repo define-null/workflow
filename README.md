@@ -55,6 +55,7 @@ wf register [repo]         # -> operator/gitea-register.sh
 wf new [--codex] [name]    # -> operator/new-agent.sh
 wf sync [branch]           # -> operator/gitea-sync.sh
 wf wipe                    # -> make wipe_installation
+wf prune                   # -> operator/sbx-prune.sh (remove stopped sandboxes)
 wf help [command]          # overview, or a command's own --help
 ```
 
@@ -137,8 +138,9 @@ Overridable: `GITEA_RESOURCE` (`localhost:3000`), `GITEA_CONFIG` (`./.gitea-work
 | `gitea-setup.sh <user> <pass> [url]` | Create your token + separate agent users (`claude`, `codex`) and tokens; write `./.gitea-workflow`. |
 | `gitea-register.sh [repo]` | Create repo in Gitea, add `gitea` remote, push branch(es), install the squash merge-message template (LFS-skipped). Grants both agent users write. |
 | `build-template.sh [agent] [tag]` | Bake config + agent scripts + per-kind instructions into a template (kind from agent name or `WORKFLOW_AGENT_KIND`). |
-| `new-agent.sh [--claude\|--codex] [name] [repo]` | Spawn a `--clone` sandbox from the matching template + attach (prints the `sbx` commands). |
+| `new-agent.sh [--claude\|--codex] [--tag TAG] [name] [repo]` | Spawn a `--clone` sandbox from the matching template + attach (prints the `sbx` commands). |
 | `gitea-sync.sh [branch] [repo]` | Fast-forward a merged branch and push to `origin`. |
+| `sbx-prune.sh` | Remove all stopped sbx sandboxes (leftovers from finished agents). |
 
 **`agent/`** — baked into the sandbox, on `PATH`, driven by the `open-pr` skill:
 

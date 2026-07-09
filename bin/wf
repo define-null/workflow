@@ -42,6 +42,7 @@ Per repo / per task:
 
 Other:
   wipe                          Tear down everything (Gitea data, templates, egress, config)
+  prune                         Remove stopped sbx sandboxes (finished agents)
   completion bash|zsh           Print the shell completion script
   help [command]                Show help for a command (or this overview)
   version                       Show the workflow version
@@ -61,6 +62,7 @@ run_cmd() {
     register)  exec "$OP/gitea-register.sh" "$@" ;;
     new)       exec "$OP/new-agent.sh" "$@" ;;
     sync)      exec "$OP/gitea-sync.sh" "$@" ;;
+    prune)     exec "$OP/sbx-prune.sh" "$@" ;;
 
     build)
       # Translate friendly flags to Makefile vars, reusing the Makefile's config wiring.

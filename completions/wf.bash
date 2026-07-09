@@ -8,7 +8,7 @@ _wf() {
   local cur sub cmds
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
-  cmds="setup register build new sync policy wipe completion help version"
+  cmds="setup register build new sync policy wipe prune completion help version"
 
   # First word: the subcommand itself.
   if [[ $COMP_CWORD -eq 1 ]]; then

@@ -13,6 +13,7 @@ _wf() {
     'sync:Fast-forward a merged branch and push to origin'
     'policy:Manage the Gitea egress rule (allow|deny|show)'
     'wipe:Tear down everything'
+    'prune:Remove stopped sbx sandboxes'
     'completion:Print the shell completion script'
     'help:Show help for a command'
     'version:Show the workflow version'
