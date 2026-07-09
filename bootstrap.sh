@@ -53,6 +53,7 @@ echo "Installing rustup..."
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y  # adds ~/.cargo/bin to PATH
 
 echo "Installing build tools..."
-sudo apt-get update && sudo apt-get install -y build-essential protobuf-compiler
+# pkg-config + libssl-dev let native crates (openssl-sys, etc.) find and link OpenSSL.
+sudo apt-get update && sudo apt-get install -y build-essential protobuf-compiler pkg-config libssl-dev
 
 echo "== bootstrap done =="
